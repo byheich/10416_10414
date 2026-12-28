@@ -45,6 +45,7 @@ svg{display:block;width:100%;height:auto}
 #now{min-height:3.2em}
 .drag{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .drag:active{cursor:grabbing}
+.map small{display:block;font-size:13px;font-weight:500}
 .map .stuck{background:#2447C8;border-color:#2447C8;color:#fff;font-weight:700}
 </style>
 </head>
@@ -616,10 +617,14 @@ function resultItem(check) {           // 보기 하나의 결과: 말한 이유
   </section>`;
 }
 
-function conceptMap() {                // 개념 여섯 개. 처음 막힌 개념만 파란색이다
-  const stuck = firstBlocked();
-  return `<section class="item"><h2>개념 순서</h2><ol class="map">${CONCEPTS.map((c, i) =>
-    `<li${c === stuck ? ' class="stuck"' : ''}>${i + 1}. ${c}${c === stuck ? ' · 여기서 막혔어' : ''}</li>`).join('')}</ol></section>`;
+function conceptMap() {                // 개념 여섯 개. 막힌 개념은 모두 파란색이고, 색만으로 알리지 않게 글도 쓴다
+  const first = firstBlocked();
+  const stuck = c => state.known[c] === false || state.checks.some(check => check.blocked === c);
+  return `<section class="item"><h2>개념 순서</h2><ol class="map">${CONCEPTS.map((c, i) => {
+    const keys = state.checks.filter(check => optionOf(check).concept === c).map(check => check.key);
+    const words = [c === first ? '처음 막힌 곳' : stuck(c) ? '여기도 막혔어' : '', keys.length ? `이 보기의 개념 (${keys.join(', ')})` : ''].filter(Boolean);
+    return `<li${stuck(c) ? ' class="stuck"' : ''}>${i + 1}. ${c}${words.length ? `<small>${words.join(' · ')}</small>` : ''}</li>`;
+  }).join('')}</ol></section>`;
 }
 
 const number = n => Math.abs(n).toFixed(2);

@@ -42,6 +42,9 @@ button:focus-visible{outline:3px solid var(--ask);outline-offset:2px}
 .seen th,.seen td{border-top:1.5px solid var(--line);padding:6px 4px;text-align:left;font-weight:500}
 .seen th{color:var(--soft)}
 svg{display:block;width:100%;height:auto}
+#now{min-height:3.2em}
+.drag{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.drag:active{cursor:grabbing}
 .map .stuck{background:#2447C8;border-color:#2447C8;color:#fff;font-weight:700}
 </style>
 </head>
@@ -372,7 +375,7 @@ const field = x => (1 + (x / 0.9) ** 2) ** -1.5;  // 코일을 지나는 자기�
 function openLab() {
   const concept = firstBlocked(), info = LABS[concept];
   state.lab = { concept, info, phase: 'guess', guess: null, order: shuffle([0, 1, 2]),
-    run: 0, x: -END, v: info.speeds[0], current: 0, force: 0, held: false, wait: 0, stopped: null, records: [],
+    run: 0, x: -END, v: info.speeds[0], current: 0, force: 0, held: false, wait: 0, stopped: null, hand: null, records: [],
     blanks: info.say.filter(Array.isArray).map(() => ({ order: shuffle([0, 1]), picked: null })), tried: false };
   state.screen = 'lab';
 }
@@ -389,7 +392,7 @@ function moveCart(lab, dt) {           // 아주 짧은 시간 dt 동안 일어�
 function stopCart(lab) { lab.current = 0; lab.force = 0; } // 멈추면 자기장이 변하지 않아 전류도 힘도 0이다
 
 function startRun(lab) {               // 수레를 출발점에 놓는다
-  Object.assign(lab, { phase: 'run', x: -END, v: lab.info.speeds[lab.run], held: false, wait: 0, stopped: null });
+  Object.assign(lab, { phase: 'run', x: -END, v: lab.info.speeds[lab.run], held: false, wait: 0, stopped: null, hand: null });
   stopCart(lab);
   lab.records.push({ v0: lab.v, vMid: lab.v, v1: lab.v, near: 0, far: 0, nearForce: 0, farForce: 0 });
 }
@@ -419,6 +422,55 @@ function playLab(lab) {                // 화면이 바뀔 때마다 지난 시�
     while (left >= STEP && lab.phase === 'run') { stepLab(lab); left -= STEP; }
     if (lab.phase !== 'run' || lab.run !== run) draw(); else paintLab();
     if (lab.phase === 'run') requestAnimationFrame(frame);
+  });
+}
+
+// 손으로 끌기. 실험을 한 번 본 뒤(phase가 'seen')에만 된다.
+// hand = { id: 손가락 번호, startX: 처음 누른 곳, from: 그때 수레 위치, target: 손이 있는 위치, moving: 계산 중인가 }
+function grabCart(e) {
+  const lab = state.lab, svg = e.target.closest('svg.drag');
+  if (!svg || state.screen !== 'lab' || lab.phase !== 'seen' || lab.hand?.id != null) return;
+  svg.setPointerCapture(e.pointerId);  // 손가락이 그림 밖으로 나가도 계속 끌린다
+  const unit = svg.getBoundingClientRect().width / 320 * 45; // 화면에서 x가 1만큼 움직이는 길이
+  lab.hand = { id: e.pointerId, startX: e.clientX, from: lab.x, target: lab.x, unit, moving: lab.hand?.moving };
+  if (!lab.hand.moving) { lab.hand.moving = true; playHand(lab); }
+}
+
+function dragCart(e) {
+  const hand = state.lab?.hand;
+  if (hand?.id !== e.pointerId) return;
+  hand.target = Math.max(-END, Math.min(END, hand.from + (e.clientX - hand.startX) / hand.unit));
+}
+
+function dropCart(e) { if (state.lab?.hand?.id === e.pointerId) state.lab.hand.id = null; }
+
+function stepHand(lab, from, to, time) { // time초 동안 손이 from에서 to로 갔을 때 수레를 옮긴다
+  const n = Math.max(1, Math.round(time / STEP)), dt = time / n;
+  let top = { current: 0, force: 0, v: 0 };
+  for (let i = 1; i <= n; i++) {
+    const gap = from + (to - from) * i / n - lab.x;
+    if (Math.abs(gap) < 0.001) continue;             // 손을 따라잡았으면 멈춘 것이다
+    lab.v = gap * (1 - Math.exp(-dt / 0.05)) / dt;   // 손떨림에 바늘이 튀지 않게 아주 조금 늦게 따라간다
+    const v = lab.v;
+    moveCart(lab, dt);
+    if (Math.abs(lab.current) >= Math.abs(top.current)) top = { current: lab.current, force: lab.force, v };
+  }
+  Object.assign(lab, top);             // 이 짧은 동안 가장 컸던 값을 보여 준다. 안 움직였으면 모두 0이다
+}
+
+function playHand(lab) {
+  let last = null, seen = lab.x;
+  requestAnimationFrame(function frame(now) {
+    const hand = lab.hand;
+    if (state.lab !== lab || state.screen !== 'lab' || lab.phase !== 'seen' || !hand) {
+      if (hand) { hand.moving = false; hand.id = null; }
+      return stopCart(lab);
+    }
+    const time = last === null ? 0 : Math.min((now - last) / 1000, 0.1);
+    last = now;
+    if (time > 0) { stepHand(lab, seen, hand.target, time); seen = hand.target; paintLab(); }
+    if (hand.id === null && time > 0 && lab.v === 0) { hand.moving = false; return; }
+    requestAnimationFrame(frame);
   });
 }
 
@@ -454,6 +506,11 @@ function addRecords() {                // 판정이 끝나면 틀린 보기마�
     found: c.verdict.reason, note: c.verdict.note, blocked: c.blocked })));
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(records)); saved = true; }
   catch { saved = false; }             // 저장이 안 돼도 창을 닫을 때까지는 records에 남아 있다
+}
+
+function blockedCounts() {             // 개념마다 막힌 횟수를 세어 많은 것부터 늘어놓는다. 횟수가 같으면 앞 개념이 먼저다
+  return CONCEPTS.map(name => ({ name, count: records.filter(r => r.blocked === name).length }))
+    .filter(c => c.count > 0).sort((a, b) => b.count - a.count);
 }
 
 // ---------- 3. 화면 조각 ----------
@@ -527,7 +584,7 @@ const side = n => Math.abs(n) < 0.005 ? '0' : `${n > 0 ? '오른쪽' : '왼쪽'}
 function labPicture() {                // 레일, 코일, 수레, 검류계. 움직이는 것은 paintLab이 옮긴다
   const loops = [144, 155, 166, 177];
   const half = (x, sweep) => `<path d="M${x} 24A9 40 0 0 ${sweep} ${x} 104" fill="none" stroke="#B4642D" stroke-width="4"/>`;
-  return `<svg viewBox="0 0 320 210" role="img" aria-label="자석을 실은 수레가 레일을 따라 코일을 지나고, 코일에 검류계가 연결되어 있다">
+  return `<svg viewBox="0 0 320 210" class="${state.lab.phase === 'seen' ? 'drag' : ''}" role="img" aria-label="자석을 실은 수레가 레일을 따라 코일을 지나고, 코일에 검류계가 연결되어 있다">
     <path d="M4 100H316" stroke="#5E6268" stroke-width="3"/>
     ${loops.map(x => half(x, 0)).join('')}
     <g id="cart"><rect x="-20" y="56" width="20" height="22" fill="#5E6268"/><rect y="56" width="20" height="22" fill="#A8321F"/>
@@ -546,10 +603,10 @@ function paintLab() {                  // 계산한 값대로 수레, 힘 화살
   const lab = state.lab, $ = id => document.getElementById(id);
   if (!$('cart')) return;
   $('cart').setAttribute('transform', `translate(${160 + lab.x * 45} 0)`);
-  $('needle').setAttribute('transform', `rotate(${Math.max(-75, Math.min(75, lab.current * 45))} 160 194)`);
-  const long = Math.abs(lab.force) * 160;
-  $('force').setAttribute('d', long < 2 ? '' : `M0 44H${-long - 6}M${-long} 38L${-long - 7} 44L${-long} 50`);
-  $('now').textContent = `자기장 ${number(field(lab.x))} · 유도 전류 ${side(lab.current)} · 속력 ${number(lab.phase !== 'run' || lab.held || lab.wait > 0 ? 0 : lab.v)}`;
+  $('needle').setAttribute('transform', `rotate(${Math.max(-75, Math.min(75, lab.current * (lab.phase === 'seen' ? 10 : 45)))} 160 194)`);
+  const long = Math.min(60, Math.abs(lab.force) * 160), way = lab.force < 0 ? -1 : 1;
+  $('force').setAttribute('d', long < 2 ? '' : `M0 44H${way * (long + 6)}M${way * long} 38L${way * (long + 7)} 44L${way * long} 50`);
+  $('now').textContent = `자기장 ${number(field(lab.x))} · 유도 전류 ${side(lab.current)} · 속력 ${number((lab.phase === 'run' ? lab.held || lab.wait > 0 : !lab.hand) ? 0 : lab.v)}`;
 }
 
 function seenTable(lab) {              // 실험에서 나온 값을 다가올 때와 멀어질 때로 나누어 보여 준다
@@ -642,7 +699,8 @@ const screens = {
       <div class="box">${labPicture()}<p class="soft" id="now"></p><p class="soft">숫자는 예시 값이야. 파란 화살표는 수레가 받는 자기력이야.</p></div>
       ${lab.phase === 'guess' ? button('go', '시작', 'startLab', '', lab.guess === null ? 'disabled' : '') : ''}
       ${lab.phase === 'run' ? button('go', lab.held ? '다시 가기' : '멈추기', 'hold') : ''}
-      ${lab.phase === 'seen' ? seenTable(lab) + sentencePart(lab) + button('back', '실험 다시 보기', 'startLab') : ''}
+      ${lab.phase === 'seen' ? `<p class="ask">이제 수레를 손으로 끌어 봐. 빠르게, 천천히 끌다가 멈춰 봐.</p>
+        <p class="soft">손은 수레보다 훨씬 빨라서, 끌 때는 바늘이 덜 민감하게 움직여.</p>` + seenTable(lab) + sentencePart(lab) + button('back', '실험 다시 보기', 'startLab') : ''}
       ${button('back', '결과로 돌아가기', 'go', 'result')}`;
   },
 
@@ -650,6 +708,8 @@ const screens = {
     const slips = records.filter(r => r.said === '실수');
     const real = slips.filter(r => r.found === '실수').length;
     return `<h1>내 폴더</h1><p><b>실수라고 한 것 중 진짜 실수 ${real}개, 개념 문제 ${slips.length - real}개</b></p>
+      ${records.length > 0 && records.length < 10 ? '<p class="soft">아직 몇 개뿐이라 우연일 수 있어</p>' : ''}
+      ${blockedCounts().length ? `<h2>많이 막힌 개념</h2><ol class="map">${blockedCounts().map(c => `<li>${c.name} · ${c.count}번</li>`).join('')}</ol>` : ''}
       ${records.length ? `<table class="seen"><tr><th>틀린 보기</th><th>말한 이유</th><th>확인된 이유</th></tr>
         ${[...records].reverse().map(r => `<tr><td>${PROBLEMS.find(p => p.id === r.problem).title} ${r.key}</td><td>${r.said}</td>
           <td>${r.found}${r.note ? ` (${r.note})` : ''}</td></tr>`).join('')}</table>` : '<p>아직 기록이 없어. 틀린 문제를 확인하면 여기에 쌓여.</p>'}
@@ -720,6 +780,10 @@ app.addEventListener('click', e => {
   if (state.screen !== before) scrollTo(0, 0);
   else [...app.querySelectorAll('button')].find(x => x.dataset.do === act && x.dataset.value === value)?.focus({ preventScroll: true });
 });
+app.addEventListener('pointerdown', grabCart);
+addEventListener('pointermove', dragCart);
+addEventListener('pointerup', dropCart);
+addEventListener('pointercancel', dropCart);
 draw();
 </script>
 </body>

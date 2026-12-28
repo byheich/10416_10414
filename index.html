@@ -277,11 +277,13 @@ const LABS = {
 // ---------- 1. 기억할 것 ----------
 // 지금 화면과, 학생이 고른 답을 모두 state 한 곳에 둔다.
 const REASONS = ['실수', '개념 모름'];
-const state = { screen: 'home', problem: null, finished: null, graded: false, marks: {}, checks: [], checkNow: 0, known: {}, lab: null, last: null, condition: null, conditionOrder: [] };
+const state = { screen: 'home', problem: null, finished: null, graded: false, marks: {}, checks: [], checkNow: 0, known: {}, lab: null, last: null, condition: null, conditionOrder: [], clock: 0, retryTime: null };
 // marks['ㄱ'] = { answer: 맞다(true)/틀리다(false), read: 고른 읽은 뜻 번호, reason: 말한 이유 }
 // checks = 틀린 보기마다 하나씩. { key: 보기, now: 지금 묻는 개념, blocked: 막힌 개념, log: 물어본 카드들, verdict: 판정, open: 근거를 펼쳤나 }
 // checkNow = 지금 몇 번째 틀린 보기를 확인하는지 (0부터) / known = 이 문제에서 확인한 개념을 아는지
 // marks에는 direction(고른 방향 번호)과 directionOrder(보여 줄 순서)도 있다. condition = 고른 조건 번호
+// marks의 time은 그 보기를 표시하는 데 걸린 시간(밀리초), changes는 답을 고친 횟수다. 판정에는 쓰지 않는다
+// clock = 마지막으로 시간을 잰 때 / retryTime = 다시 푸는 데 걸린 시간(밀리초). 다시 풀지 않았으면 null
 // lab = 지금 하는 실험 (openLab에서 만든다) / last = 마지막 문제. { problem, option, answer: 고른 답, checked: 확인했나 }
 const ASK_ORDER = [0, 2, 4, 1, 3, 5];  // 질문을 내는 순서. 앞 질문의 답이 바로 다음 질문에 나오지 않게 띄웠다
 const timesAsked = {};                 // 질문마다 지금까지 몇 번 냈는지. 문제를 바꿔도 지우지 않는다
@@ -304,11 +306,19 @@ function startProblem(id) {            // 새 문제를 고르면 전에 고른 
   state.lab = null;
   state.last = null;
   state.condition = null;
+  state.retryTime = null;
   state.conditionOrder = shuffle([0, 1, 2]);
   state.marks = {};
-  state.problem.options.forEach(o => { state.marks[o.key] = { directionOrder: shuffle([0, 1]) }; });
+  state.problem.options.forEach(o => { state.marks[o.key] = { directionOrder: shuffle([0, 1]), time: 0, changes: 0 }; });
   state.screen = 'finished';
 }
+
+function lap() {                       // 지난번에 잰 때부터 지금까지 걸린 시간. 재고 나면 다시 0부터 잰다
+  const now = performance.now(), time = now - state.clock;
+  state.clock = now;
+  return time;
+}
+const seconds = time => Math.round(time / 1000);
 
 // ---------- 2. 채점 ----------
 const isWrong = option => state.marks[option.key].answer !== option.isTrue;
@@ -498,7 +508,8 @@ function openLast() {                  // 처음 문제가 아닌 문제에서, 
 }
 
 // ---------- 2-4. 내 폴더 기록 ----------
-// 기록 하나 = { problem: 문제 id, key: 보기, said: 말한 이유, found: 확인된 이유, note, blocked: 처음 막힌 개념 }
+// 기록 하나 = { problem: 문제 id, key: 보기, said: 말한 이유, found: 확인된 이유, note, blocked: 처음 막힌 개념,
+//   seconds: 표시하는 데 걸린 초, changes: 답을 고친 횟수, retrySeconds: 다시 푸는 데 걸린 초 }. 뒤의 셋은 옛 기록에는 없다
 // 이 브라우저(localStorage)에만 저장한다. 이름은 넣지 않는다.
 const SAVE_KEY = 'silsumaja-records';
 const goodRecord = r => r && PROBLEMS.some(p => p.id === r.problem) && ['ㄱ', 'ㄴ', 'ㄷ'].includes(r.key)
@@ -514,7 +525,9 @@ let saved = true;                      // 마지막 저장이 됐는지
 function addRecords() {                // 판정이 끝나면 틀린 보기마다 기록을 하나씩 쌓는다
   if (saved) records = readRecords() || records; // 다른 창에서 쌓은 기록도 같이 둔다
   records.push(...state.checks.map(c => ({ problem: state.problem.id, key: c.key, said: state.marks[c.key].reason,
-    found: c.verdict.reason, note: c.verdict.note, blocked: c.blocked })));
+    found: c.verdict.reason, note: c.verdict.note, blocked: c.blocked,
+    seconds: seconds(state.marks[c.key].time), changes: state.marks[c.key].changes,
+    retrySeconds: state.retryTime === null ? null : seconds(state.retryTime) })));
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(records)); saved = true; }
   catch { saved = false; }             // 저장이 안 돼도 창을 닫을 때까지는 records에 남아 있다
 }
@@ -581,6 +594,7 @@ function resultItem(check) {           // 보기 하나의 결과: 말한 이유
     ${check.blocked ? `<p>처음 막힌 개념: <b>${check.blocked}</b></p>` : ''}
     ${button('plain', '왜 이렇게 봤어?', 'proof', check.key, `aria-expanded="${check.open}"`)}
     ${check.open ? `<div class="proof">${check.log.map(c => proofItem(check, c)).join('')}
+      <p class="soft">이 보기를 표시하는 데 ${seconds(m.time)}초 걸렸고 답을 ${m.changes}번 고쳤어.${state.retryTime === null ? '' : ` 다시 푸는 데는 ${seconds(state.retryTime)}초 걸렸어.`} 판정에는 쓰지 않아.</p>
       ${note === '잘못 읽음' ? `<p>그때 읽은 뜻: ${o.misreads[m.read - 1].text}. 그렇게 읽었다면 그때 고른 답이 맞아.</p>` : ''}
       ${note === '조건 놓침' ? `<p>${state.problem.condition.text} 내 답: ${state.problem.condition.choices[state.condition]}. 문제의 조건: ${state.problem.condition.choices[0]}</p>` : ''}
       ${note === '방향 헷갈림' ? `<p>${o.direction.text} 내 답: ${o.direction.choices[m.direction]}. 맞는 방향: ${o.direction.choices[0]}</p>` : ''}</div>` : ''}
@@ -757,14 +771,20 @@ const screens = {
 // ---------- 5. 누르면 하는 일 ----------
 const askCondition = () => state.condition === null ? 'condition' : 'mark'; // 조건은 한 번만 묻는다
 const actions = {
-  go: screen => { state.screen = screen; },
+  go: screen => { state.screen = screen; if (screen === 'mark') lap(); }, // 표시 화면에 들어올 때부터 잰다
   start: startProblem,
-  finished: v => { state.finished = v === '1'; state.screen = state.finished ? askCondition() : 'retry'; },
-  solved: () => { state.screen = askCondition(); },
+  finished: v => { state.finished = v === '1'; lap(); state.screen = state.finished ? askCondition() : 'retry'; },
+  solved: () => { state.retryTime = (state.retryTime || 0) + lap(); state.screen = askCondition(); },
   condition: v => { state.condition = Number(v); },
-  direction: v => { const [key, i] = v.split('|'); if (!state.graded) state.marks[key].direction = Number(i); },
-  answer: v => { const [key, yes] = v.split('|'); if (!state.graded) state.marks[key].answer = yes === '1'; },
-  read: v => { const [key, i] = v.split('|'); if (!state.graded) state.marks[key].read = Number(i); },
+  direction: v => { const [key, i] = v.split('|'); if (!state.graded) { state.marks[key].direction = Number(i); state.marks[key].time += lap(); } },
+  answer: v => {
+    const [key, yes] = v.split('|'), m = state.marks[key], answer = yes === '1';
+    if (state.graded) return;
+    if (m.answer !== undefined && m.answer !== answer) m.changes++;
+    m.answer = answer;
+    m.time += lap();                   // 바로 앞에 누른 때부터 지금까지를 이 보기에 쓴 시간으로 본다
+  },
+  read: v => { const [key, i] = v.split('|'); if (!state.graded) { state.marks[key].read = Number(i); state.marks[key].time += lap(); } },
   grade: () => { if (allMarked()) { state.graded = true; state.screen = 'reason'; } }, // 채점하면 답을 바꿀 수 없다
   reason: v => { const [key, r] = v.split('|'); state.marks[key].reason = r; },
   check: () => { if (allReasoned()) { startChecks(); state.screen = 'ask'; } },

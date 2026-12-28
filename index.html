@@ -4,41 +4,207 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>실수맞아</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap">
 <style>
+:root{--desk:#1D4757;--paper:#FAF6EE;--ink:#23262B;--soft:#5E6268;--ask:#2447C8;--main:#1F3A78;--folder:#DFB878;--line:#D9D2C3;--wrong:#A8321F}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:#1D4757;color:#23262B;display:flex;align-items:center;justify-content:center;padding:20px;font-family:Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif;word-break:keep-all}
-main{width:100%;max-width:400px;background:#FAF6EE;border-radius:12px;padding:28px;display:grid;gap:14px}
-h1{font-size:28px;line-height:1.3;margin:0}
-p{font-size:16px;line-height:1.5;margin:0}
-button{background:#1F3A78;color:#fff;border:0;border-radius:8px;padding:15px;font:600 16px/1.3 inherit;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
+body{margin:0;min-height:100vh;background:var(--desk);color:var(--ink);display:flex;justify-content:center;padding:24px 16px;font:16px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{width:100%;max-width:460px;margin:auto;background:var(--paper);border-radius:6px;padding:28px 24px;box-shadow:0 10px 30px #0005;display:grid;gap:16px}
+h1{font:400 38px/1.15 "Nanum Pen Script",Pretendard,"Noto Sans CJK KR",cursive;margin:0}
+h2{font-size:16px;margin:0}
+p{margin:0}
+.soft{color:var(--soft);font-size:15px}
+.ask{color:var(--ask);font-weight:600;font-size:15px}
+button{font-family:inherit;font-size:16px;font-weight:600;line-height:1.4;color:inherit;cursor:pointer;border-radius:8px;min-height:48px;padding:11px 14px}
+button:focus-visible{outline:3px solid var(--ask);outline-offset:2px}
+.go{background:var(--main);color:#fff;border:0;width:100%}
+.go:disabled{background:#C9C5BA;color:#5E6268;cursor:default}
+.plain{background:#fff;border:1.5px solid var(--line);width:100%;text-align:left}
+.back{background:none;border:0;min-height:44px;padding:0;color:var(--soft);font-size:15px;justify-self:start}
+.item{border-top:1.5px solid var(--line);padding-top:16px;display:grid;gap:12px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pick{background:#fff;border:1.5px solid var(--line)}
+.pick[aria-pressed=true]{border-color:var(--ask);background:#E6EBFB;color:var(--ask)}
+.read{text-align:left;font-weight:500;font-size:15px;width:100%}
+.list{display:grid;gap:8px}
+.folder{position:relative;background:var(--folder);border:2px solid transparent;border-radius:3px 8px 8px 8px;min-height:64px;margin-top:9px}
+.folder::before{content:"";position:absolute;left:-2px;top:-11px;width:46%;height:11px;background:var(--folder);border-radius:6px 6px 0 0}
+.folder[aria-pressed=true]{border-color:var(--ask);box-shadow:inset 0 0 0 1px var(--ask)}
+.folder[aria-pressed=true]::after{content:"여기에 넣었어";display:block;font-size:14px;color:#1A3596}
+.bad{color:var(--wrong);font-weight:700}
+.good{color:var(--soft);font-weight:700}
 </style>
 </head>
 <body>
 <main id="app"></main>
 <script>
-// 문제 제목은 준비한 자료로 바꾼다
-const problems = ['전자기 유도 문제 1', '전자기 유도 문제 2', '전자기 유도 문제 3'];
-let problem = '';
+// ---------- 0. 문제 자료 ----------
+// 문제 자료. 미리 준비한 글을 그대로 옮겼다.
+// isTrue: 보기가 맞는 말인가 / misreads: 잘못 읽었을 수 있는 뜻
+// trueIfRead: 그렇게 읽은 문장이 맞는 말인가 (3차의 판정에서 쓴다)
+const PROBLEMS = [
+  {
+    id: 'rail',
+    title: '레일 위 자석 수레',
+    text: '자석을 실은 수레가 마찰 없는 수평 레일을 따라, 저항이 연결된 고정 코일을 p에서 q 쪽으로 통과한다. p와 q는 코일 양 끝에서 같은 거리에 있다.',
+    options: [
+      { key: 'ㄱ', text: 'p에서 자기력의 방향은 운동 방향과 반대다.', isTrue: true, misreads: [
+        { text: '운동 방향과 "같다"로 읽었어', trueIfRead: false },
+        { text: 'p를 q로 읽었어', trueIfRead: true } ] },
+      { key: 'ㄴ', text: 'q에서 자기력의 방향은 운동 방향과 같다.', isTrue: false, misreads: [
+        { text: '운동 방향과 "반대다"로 읽었어', trueIfRead: true },
+        { text: 'q를 p로 읽었어', trueIfRead: false } ] },
+      { key: 'ㄷ', text: '유도 전류는 p에서가 q에서보다 세다.', isTrue: true, misreads: [
+        { text: '"q에서가 p에서보다"로 읽었어', trueIfRead: false },
+        { text: '"수레의 속력"을 묻는 줄 알았어', trueIfRead: true } ] },
+    ],
+  },
+  {
+    id: 'up',
+    title: '위로 던진 자석',
+    text: '자석을 위로 던져 저항이 연결된 고정 코일을 통과시켰다. 자석은 코일 아래의 p와 위의 q를 차례로 지나고, p와 q는 코일 양 끝에서 같은 거리에 있다. 공기 저항은 없고 자석은 회전하지 않는다.',
+    options: [
+      { key: 'ㄱ', text: '자석의 운동 에너지는 q에서가 p에서보다 작다.', isTrue: true, misreads: [
+        { text: '"크다"로 읽었어', trueIfRead: false },
+        { text: '"자석의 속력"을 묻는 줄 알았어', trueIfRead: true } ] },
+      { key: 'ㄴ', text: 'p와 q에서 가속도의 크기는 모두 중력 가속도보다 크다.', isTrue: true, misreads: [
+        { text: '"작다"로 읽었어', trueIfRead: false },
+        { text: '"가속도의 방향이 모두 아래쪽"으로 읽었어', trueIfRead: true } ] },
+      { key: 'ㄷ', text: '유도 전류의 세기는 q에서가 p에서보다 크다.', isTrue: false, misreads: [
+        { text: '"p에서가 q에서보다"로 읽었어', trueIfRead: true },
+        { text: '"q와 p에서 같다"로 읽었어', trueIfRead: false } ] },
+    ],
+  },
+  {
+    id: 'hand',
+    title: '손으로 넣은 자석',
+    text: '검류계가 연결된 코일이 있다. 같은 자석의 N극을 (가)에서는 천천히, (나)에서는 (가)보다 빠르게 일정한 속력으로 넣었다. (다)에서는 자석을 코일 안에 멈춰 두었다.',
+    options: [
+      { key: 'ㄱ', text: '(다)에서 코일에 유도 전류가 흐른다.', isTrue: false, misreads: [
+        { text: '(다)를 (가)로 읽었어', trueIfRead: true },
+        { text: '"(다)에서 코일을 지나는 자기장이 변한다"로 읽었어', trueIfRead: false } ] },
+      { key: 'ㄴ', text: '유도 전류는 (나)에서가 (가)에서보다 세다.', isTrue: true, misreads: [
+        { text: '"(가)에서가 (나)에서보다"로 읽었어', trueIfRead: false },
+        { text: '"자석의 속력"을 묻는 줄 알았어', trueIfRead: true } ] },
+      { key: 'ㄷ', text: '유도 전류의 방향은 (가)와 (나)에서 같다.', isTrue: true, misreads: [
+        { text: '"반대다"로 읽었어', trueIfRead: false },
+        { text: '"자석이 움직이는 방향"을 묻는 줄 알았어', trueIfRead: true } ] },
+    ],
+  },
+];
 
-// 화면 하나를 그린다: 제목, 설명, 버튼 목록
-function show(title, text, buttons) {
-  const app = document.getElementById('app');
-  app.replaceChildren();
-  if (text) { const p = document.createElement('p'); p.textContent = text; app.append(p); }
-  const h = document.createElement('h1'); h.textContent = title; app.prepend(h);
-  for (const [label, go] of buttons) {
-    const b = document.createElement('button');
-    b.textContent = label; b.onclick = go; app.append(b);
-  }
+// ---------- 1. 기억할 것 ----------
+// 지금 화면과, 학생이 고른 답을 모두 state 한 곳에 둔다.
+const REASONS = ['실수', '개념 모름'];
+const state = { screen: 'home', problem: null, finished: null, graded: false, marks: {} };
+// marks['ㄱ'] = { answer: 맞다(true)/틀리다(false), read: 고른 읽은 뜻 번호, reason: 말한 이유 }
+
+function startProblem(id) {            // 새 문제를 고르면 전에 고른 것을 비운다
+  state.problem = PROBLEMS.find(p => p.id === id);
+  state.finished = null;
+  state.graded = false;
+  state.marks = { 'ㄱ': {}, 'ㄴ': {}, 'ㄷ': {} };
+  state.screen = 'finished';
 }
 
-const home = () => show('실수 맞아?', '틀린 이유를 말해 봐. 진짜인지 같이 확인해 줄게.', [['시작하기', list]]);
-const list = () => show('어떤 문제를 틀렸어?', '', problems.map(p => [p, () => { problem = p; finished(); }]));
-const finished = () => show('끝까지 풀었어?', problem, [['응', next], ['아니', retry]]);
-const retry = () => show('그럼 지금 다시 풀어 봐', problem, [['다 풀었어', next]]);
-const next = () => show('다음 화면은 만드는 중이야', '', [['처음으로', home]]);
+// ---------- 2. 채점 ----------
+const isWrong = option => state.marks[option.key].answer !== option.isTrue;
+const wrongOptions = () => state.problem.options.filter(isWrong);
+const allMarked = () => state.problem.options.every(o => {
+  const m = state.marks[o.key];
+  return m.answer !== undefined && m.read !== undefined;
+});
+const allReasoned = () => wrongOptions().every(o => state.marks[o.key].reason);
 
-home();
+// ---------- 3. 화면 조각 ----------
+// data-do에 적힌 일을 아래 '누르면 하는 일'에서 찾아 한다.
+const button = (cls, label, act, value = '', extra = '') =>
+  `<button class="${cls}" data-do="${act}" data-value='${value}' ${extra}>${label}</button>`;
+const pressed = yes => `aria-pressed="${yes}"`;
+const problemCard = () => `<h2>${state.problem.title}</h2><p>${state.problem.text}</p>`;
+
+function markItem(o) {                 // 채점 전: 맞다/틀리다와 읽은 뜻을 고른다
+  const m = state.marks[o.key];
+  const reads = ['쓰인 그대로 읽었어', ...o.misreads.map(r => r.text)];
+  return `<section class="item"><p><b>${o.key}.</b> ${o.text}</p>
+    <div class="two">
+      ${button('pick', '맞다', 'answer', o.key + '|1', pressed(m.answer === true))}
+      ${button('pick', '틀리다', 'answer', o.key + '|0', pressed(m.answer === false))}
+    </div>
+    ${m.answer === undefined ? '' : `<p class="ask">그때 어떻게 읽었어?</p><div class="list">
+      ${reads.map((t, i) => button('pick read', t, 'read', o.key + '|' + i, pressed(m.read === i))).join('')}</div>`}
+  </section>`;
+}
+
+function reasonItem(o) {               // 채점 후: 틀린 보기에만 폴더를 보여 준다
+  const m = state.marks[o.key];
+  const mine = `내 답: ${m.answer ? '맞다' : '틀리다'}`;
+  if (!isWrong(o)) return `<section class="item"><p><b>${o.key}.</b> ${o.text}</p><p class="good">${mine}. 맞았어</p></section>`;
+  return `<section class="item"><p><b>${o.key}.</b> ${o.text}</p><p class="bad">${mine}. 틀렸어</p>
+    <p class="ask">왜 틀린 것 같아?</p>
+    <div class="two">${REASONS.map(r => button('folder', r, 'reason', o.key + '|' + r, pressed(m.reason === r))).join('')}</div>
+  </section>`;
+}
+
+// ---------- 4. 화면 ----------
+const screens = {
+  home: () => `<h1>실수 맞아?</h1><p>틀린 이유를 말해 봐. 진짜인지 같이 확인해 줄게.</p>${button('go', '시작하기', 'go', 'list')}`,
+
+  list: () => `<h1>어떤 문제를 틀렸어?</h1><p class="soft">통합과학2 전자기 유도</p>
+    ${PROBLEMS.map(p => button('plain', p.title, 'start', p.id)).join('')}${button('back', '처음으로', 'go', 'home')}`,
+
+  finished: () => `<h1>끝까지 풀었어?</h1>${problemCard()}
+    <div class="two">${button('pick', '응', 'finished', '1')}${button('pick', '아니', 'finished', '0')}</div>
+    ${button('back', '다른 문제 고르기', 'go', 'list')}`,
+
+  retry: () => `<h1>그럼 지금 다시 풀어 봐</h1><p class="soft">시간제한은 없어. 천천히 풀어.</p>${problemCard()}
+    ${state.problem.options.map(o => `<p><b>${o.key}.</b> ${o.text}</p>`).join('')}
+    ${button('go', '다 풀었어', 'go', 'mark')}${button('back', '뒤로', 'go', 'finished')}`,
+
+  mark: () => `<h1>${state.finished ? '그때 어떻게 봤어?' : '어떻게 봤어?'}</h1>${problemCard()}
+    ${state.problem.options.map(markItem).join('')}
+    ${button('go', '채점하기', 'grade', '', allMarked() ? '' : 'disabled')}
+    ${allMarked() ? '' : '<p class="soft">ㄱ, ㄴ, ㄷ의 답과 읽은 뜻을 모두 골라 줘.</p>'}
+    ${button('back', '뒤로', 'go', state.finished ? 'finished' : 'retry')}`,
+
+  reason: () => {
+    const n = wrongOptions().length;
+    return `<h1>${n ? `${n}개 틀렸어` : '다 맞았어'}</h1>
+      ${n ? '<p>틀린 보기마다 이유를 폴더에 넣어 봐.</p>' : ''}
+      ${state.problem.options.map(reasonItem).join('')}
+      ${n ? button('go', '진짜인지 확인하기', 'go', 'next', allReasoned() ? '' : 'disabled') : ''}
+      ${button('back', '다른 문제 고르기', 'go', 'list')}`;
+  },
+
+  next: () => `<h1>확인 질문은 만드는 중이야</h1>
+    ${wrongOptions().map(o => `<p><b>${o.key}.</b> 네가 말한 이유: <b>${state.marks[o.key].reason}</b></p>`).join('')}
+    ${button('back', '이유 다시 고르기', 'go', 'reason')}${button('go', '다른 문제 고르기', 'go', 'list')}`,
+};
+
+// ---------- 5. 누르면 하는 일 ----------
+const actions = {
+  go: screen => { state.screen = screen; },
+  start: startProblem,
+  finished: v => { state.finished = v === '1'; state.screen = state.finished ? 'mark' : 'retry'; },
+  answer: v => { const [key, yes] = v.split('|'); if (!state.graded) state.marks[key].answer = yes === '1'; },
+  read: v => { const [key, i] = v.split('|'); if (!state.graded) state.marks[key].read = Number(i); },
+  grade: () => { if (allMarked()) { state.graded = true; state.screen = 'reason'; } }, // 채점하면 답을 바꿀 수 없다
+  reason: v => { const [key, r] = v.split('|'); state.marks[key].reason = r; },
+};
+
+const app = document.getElementById('app');
+function draw() { app.innerHTML = screens[state.screen](); }
+app.addEventListener('click', e => {
+  const b = e.target.closest('button[data-do]');
+  if (!b || b.disabled) return;
+  const before = state.screen, { do: act, value } = b.dataset;
+  actions[act](value);
+  draw();
+  if (state.screen !== before) scrollTo(0, 0);
+  else [...app.querySelectorAll('button')].find(x => x.dataset.do === act && x.dataset.value === value)?.focus({ preventScroll: true });
+});
+draw();
 </script>
 </body>
 </html>

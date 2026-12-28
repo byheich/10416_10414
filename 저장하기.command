@@ -17,6 +17,9 @@ if [ -n "$(git status --porcelain)" ]; then
   read "msg?무엇을 했나요?: "
   [ -z "$msg" ] && { echo "한 일이 비어 있어서 저장하지 않았습니다."; finish 1; }
   git add -A && git -c user.name="$name" -c user.email="$mail" commit -m "$msg" || { echo "저장이 안 됐습니다. 이 화면을 캡처해 주세요."; finish 1; }
+else
+  echo "새로 바뀐 파일이 없습니다. 지난번 커밋에 이미 모두 들어 있습니다."
+  echo "파일을 고치고 저장(Command+S)한 뒤에 다시 열어 주세요."
 fi
 
 if git push -u origin main; then

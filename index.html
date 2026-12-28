@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap">
 <style>
-:root{--desk:#1D4757;--paper:#FAF6EE;--ink:#23262B;--soft:#5E6268;--ask:#2447C8;--main:#1F3A78;--folder:#DFB878;--line:#D9D2C3;--wrong:#A8321F}
+:root{--desk:#1D4757;--paper:#FAF6EE;--ink:#23262B;--soft:#5E6268;--ask:#2447C8;--main:#1F3A78;--folder:#F0B79A;--line:#D9D2C3;--wrong:#A8321F}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--desk);color:var(--ink);display:flex;justify-content:center;padding:24px 16px;font:16px/1.6 Pretendard,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 main{width:100%;max-width:460px;margin:auto;background:var(--paper);border-radius:6px;padding:28px 24px;box-shadow:0 10px 30px #0005;display:grid;gap:16px}
@@ -142,7 +142,7 @@ function reasonItem(o) {               // 채점 후: 틀린 보기에만 폴더
   const mine = `내 답: ${m.answer ? '맞다' : '틀리다'}`;
   if (!isWrong(o)) return `<section class="item"><p><b>${o.key}.</b> ${o.text}</p><p class="good">${mine}. 맞았어</p></section>`;
   return `<section class="item"><p><b>${o.key}.</b> ${o.text}</p><p class="bad">${mine}. 틀렸어</p>
-    <p class="ask">왜 틀린 것 같아?</p>
+    <p class="ask">이건 왜 틀렸어?</p>
     <div class="two">${REASONS.map(r => button('folder', r, 'reason', o.key + '|' + r, pressed(m.reason === r))).join('')}</div>
   </section>`;
 }

@@ -56,11 +56,13 @@ svg{display:block;width:100%;height:auto}
 // isTrue: 보기가 맞는 말인가 / misreads: 잘못 읽었을 수 있는 뜻
 // concept: 이 보기에 필요한 개념. 아래 QUESTIONS에서 이 이름의 질문을 낸다
 // whys: 까닭 3개. 맨 앞(0번)이 정답이고, 화면에는 순서를 섞어서 보여 준다
+// condition: 채점 전에 문제 글을 가리고 묻는 조건 / direction: 그 보기에서 생각한 방향. 둘 다 choices의 맨 앞(0번)이 맞는 것이다
 // trueIfRead: 그렇게 읽은 문장이 맞는 말인가 (판정에서 쓴다)
 const PROBLEMS = [
   {
     id: 'rail',
     title: '레일 위 자석 수레',
+    condition: { text: '수레가 달리는 레일은?', choices: ['마찰 없는 수평 레일', '마찰 있는 수평 레일', '기울어진 레일'] },
     text: '자석을 실은 수레가 마찰 없는 수평 레일을 따라, 저항이 연결된 고정 코일을 p에서 q 쪽으로 통과한다. p와 q는 코일 양 끝에서 같은 거리에 있다.',
     options: [
       { key: 'ㄱ', text: 'p에서 자기력의 방향은 운동 방향과 반대다.', isTrue: true, concept: '움직임을 방해하는 힘', whys: [
@@ -89,6 +91,7 @@ const PROBLEMS = [
   {
     id: 'up',
     title: '위로 던진 자석',
+    condition: { text: '자석은 어떻게 움직였어?', choices: ['아래에서 위로 올라가며 코일을 지났다', '위에서 떨어지며 코일을 지났다', '코일 안에 멈춰 있었다'] },
     text: '자석을 위로 던져 저항이 연결된 고정 코일을 통과시켰다. 자석은 코일 아래의 p와 위의 q를 차례로 지나고, p와 q는 코일 양 끝에서 같은 거리에 있다. 공기 저항은 없고 자석은 회전하지 않는다.',
     options: [
       { key: 'ㄱ', text: '자석의 운동 에너지는 q에서가 p에서보다 작다.', isTrue: true, concept: '자석의 속력과 에너지', whys: [
@@ -98,7 +101,9 @@ const PROBLEMS = [
         misreads: [
         { text: '"크다"로 읽었어', trueIfRead: false },
         { text: '"자석의 속력"을 묻는 줄 알았어', trueIfRead: true } ] },
-      { key: 'ㄴ', text: 'p와 q에서 가속도의 크기는 모두 중력 가속도보다 크다.', isTrue: true, concept: '움직임을 방해하는 힘', whys: [
+      { key: 'ㄴ', text: 'p와 q에서 가속도의 크기는 모두 중력 가속도보다 크다.', isTrue: true,
+        direction: { text: 'p와 q에서 자석이 받는 자기력은 어느 쪽이라고 생각했어?', choices: ['모두 아래쪽', '모두 위쪽'] },
+        concept: '움직임을 방해하는 힘', whys: [
         'p와 q에서 자기력이 모두 아래쪽이니까',
         'p와 q에서 자기력이 모두 중력과 반대쪽이니까',
         'p에서는 자기력이 아래쪽, q에서는 위쪽이니까' ],
@@ -117,6 +122,7 @@ const PROBLEMS = [
   {
     id: 'hand',
     title: '손으로 넣은 자석',
+    condition: { text: '(다)에서 자석은?', choices: ['코일 안에 멈춰 있었다', '천천히 넣고 있었다', '빠르게 빼고 있었다'] },
     text: '검류계가 연결된 코일이 있다. 같은 자석의 N극을 (가)에서는 천천히, (나)에서는 (가)보다 빠르게 일정한 속력으로 넣었다. (다)에서는 자석을 코일 안에 멈춰 두었다.',
     options: [
       { key: 'ㄱ', text: '(다)에서 코일에 유도 전류가 흐른다.', isTrue: false, concept: '유도 전류가 흐름', whys: [
@@ -271,10 +277,11 @@ const LABS = {
 // ---------- 1. 기억할 것 ----------
 // 지금 화면과, 학생이 고른 답을 모두 state 한 곳에 둔다.
 const REASONS = ['실수', '개념 모름'];
-const state = { screen: 'home', problem: null, finished: null, graded: false, marks: {}, checks: [], checkNow: 0, known: {}, lab: null, last: null };
+const state = { screen: 'home', problem: null, finished: null, graded: false, marks: {}, checks: [], checkNow: 0, known: {}, lab: null, last: null, condition: null, conditionOrder: [] };
 // marks['ㄱ'] = { answer: 맞다(true)/틀리다(false), read: 고른 읽은 뜻 번호, reason: 말한 이유 }
 // checks = 틀린 보기마다 하나씩. { key: 보기, now: 지금 묻는 개념, blocked: 막힌 개념, log: 물어본 카드들, verdict: 판정, open: 근거를 펼쳤나 }
 // checkNow = 지금 몇 번째 틀린 보기를 확인하는지 (0부터) / known = 이 문제에서 확인한 개념을 아는지
+// marks에는 direction(고른 방향 번호)과 directionOrder(보여 줄 순서)도 있다. condition = 고른 조건 번호
 // lab = 지금 하는 실험 (openLab에서 만든다) / last = 마지막 문제. { problem, option, answer: 고른 답, checked: 확인했나 }
 const ASK_ORDER = [0, 2, 4, 1, 3, 5];  // 질문을 내는 순서. 앞 질문의 답이 바로 다음 질문에 나오지 않게 띄웠다
 const timesAsked = {};                 // 질문마다 지금까지 몇 번 냈는지. 문제를 바꿔도 지우지 않는다
@@ -296,8 +303,10 @@ function startProblem(id) {            // 새 문제를 고르면 전에 고른 
   state.known = {};
   state.lab = null;
   state.last = null;
+  state.condition = null;
+  state.conditionOrder = shuffle([0, 1, 2]);
   state.marks = {};
-  state.problem.options.forEach(o => { state.marks[o.key] = {}; });
+  state.problem.options.forEach(o => { state.marks[o.key] = { directionOrder: shuffle([0, 1]) }; });
   state.screen = 'finished';
 }
 
@@ -306,7 +315,7 @@ const isWrong = option => state.marks[option.key].answer !== option.isTrue;
 const wrongOptions = () => state.problem.options.filter(isWrong);
 const allMarked = () => state.problem.options.every(o => {
   const m = state.marks[o.key];
-  return m.answer !== undefined && m.read !== undefined;
+  return m.answer !== undefined && m.read !== undefined && (!o.direction || m.direction !== undefined);
 });
 const allReasoned = () => wrongOptions().every(o => state.marks[o.key].reason);
 
@@ -360,6 +369,8 @@ function finish(check, reason) {       // 판정을 적는다. note는 이유 �
   const misread = optionOf(check).misreads[m.read - 1];  // 0번은 '쓰인 그대로 읽었어'라서 없다
   let note = '';
   if (reason === '실수' && misread && misread.trueIfRead === m.answer) note = '잘못 읽음';
+  else if (reason === '실수' && state.condition > 0) note = '조건 놓침';      // 0번이 맞는 조건이다
+  else if (reason === '실수' && m.direction > 0) note = '방향 헷갈림';        // 0번이 맞는 방향이다
   if (reason === '개념 모름' && !check.blocked) note = '연결 안 됨';
   check.verdict = { reason, note };
 }
@@ -491,7 +502,7 @@ function openLast() {                  // 처음 문제가 아닌 문제에서, 
 // 이 브라우저(localStorage)에만 저장한다. 이름은 넣지 않는다.
 const SAVE_KEY = 'silsumaja-records';
 const goodRecord = r => r && PROBLEMS.some(p => p.id === r.problem) && ['ㄱ', 'ㄴ', 'ㄷ'].includes(r.key)
-  && REASONS.includes(r.said) && REASONS.includes(r.found) && ['', '잘못 읽음', '연결 안 됨'].includes(r.note)
+  && REASONS.includes(r.said) && REASONS.includes(r.found) && ['', '잘못 읽음', '조건 놓침', '방향 헷갈림', '연결 안 됨'].includes(r.note)
   && (r.blocked === null || CONCEPTS.includes(r.blocked));
 
 function readRecords() {               // 읽지 못하면 null
@@ -530,6 +541,8 @@ function markItem(o) {                 // 채점 전: 맞다/틀리다와 읽은
     </div>
     ${m.answer === undefined ? '' : `<p class="ask">그때 어떻게 읽었어?</p><div class="list">
       ${reads.map((t, i) => button('pick read', t, 'read', o.key + '|' + i, pressed(m.read === i))).join('')}</div>`}
+    ${m.answer === undefined || !o.direction ? '' : `<p class="ask">${o.direction.text}</p><div class="two">
+      ${m.directionOrder.map(i => button('pick', o.direction.choices[i], 'direction', o.key + '|' + i, pressed(m.direction === i))).join('')}</div>`}
   </section>`;
 }
 
@@ -568,7 +581,9 @@ function resultItem(check) {           // 보기 하나의 결과: 말한 이유
     ${check.blocked ? `<p>처음 막힌 개념: <b>${check.blocked}</b></p>` : ''}
     ${button('plain', '왜 이렇게 봤어?', 'proof', check.key, `aria-expanded="${check.open}"`)}
     ${check.open ? `<div class="proof">${check.log.map(c => proofItem(check, c)).join('')}
-      ${note === '잘못 읽음' ? `<p>그때 읽은 뜻: ${o.misreads[m.read - 1].text}. 그렇게 읽었다면 그때 고른 답이 맞아.</p>` : ''}</div>` : ''}
+      ${note === '잘못 읽음' ? `<p>그때 읽은 뜻: ${o.misreads[m.read - 1].text}. 그렇게 읽었다면 그때 고른 답이 맞아.</p>` : ''}
+      ${note === '조건 놓침' ? `<p>${state.problem.condition.text} 내 답: ${state.problem.condition.choices[state.condition]}. 문제의 조건: ${state.problem.condition.choices[0]}</p>` : ''}
+      ${note === '방향 헷갈림' ? `<p>${o.direction.text} 내 답: ${o.direction.choices[m.direction]}. 맞는 방향: ${o.direction.choices[0]}</p>` : ''}</div>` : ''}
   </section>`;
 }
 
@@ -656,12 +671,21 @@ const screens = {
 
   retry: () => `<h1>그럼 지금 다시 풀어 봐</h1><p class="soft">시간제한은 없어. 천천히 풀어.</p>${problemCard()}
     ${state.problem.options.map(o => `<p><b>${o.key}.</b> ${o.text}</p>`).join('')}
-    ${button('go', '다 풀었어', 'go', 'mark')}${button('back', '뒤로', 'go', 'finished')}`,
+    ${button('go', '다 풀었어', 'solved')}${button('back', '뒤로', 'go', 'finished')}`,
+
+  condition: () => {                   // 문제 글과 제목을 보여 주지 않는다. 다시 보고 답하면 놓친 것이 드러나지 않는다
+    const { text, choices } = state.problem.condition;
+    return `<h1>먼저 하나만 물어볼게</h1><p class="soft">문제를 다시 보지 말고 기억나는 대로 골라 줘.</p>
+      <p class="ask">${text}</p>
+      <div class="list">${state.conditionOrder.map(i => button('pick read', choices[i], 'condition', i, pressed(state.condition === i))).join('')}</div>
+      ${button('go', '다음', 'go', 'mark', state.condition === null ? 'disabled' : '')}
+      ${button('back', '다른 문제 고르기', 'go', 'list')}`;
+  },
 
   mark: () => `<h1>${state.finished ? '그때 어떻게 봤어?' : '어떻게 봤어?'}</h1>${problemCard()}
     ${state.problem.options.map(markItem).join('')}
     ${button('go', '채점하기', 'grade', '', allMarked() ? '' : 'disabled')}
-    ${allMarked() ? '' : '<p class="soft">ㄱ, ㄴ, ㄷ의 답과 읽은 뜻을 모두 골라 줘.</p>'}
+    ${allMarked() ? '' : '<p class="soft">ㄱ, ㄴ, ㄷ의 답과 그 아래 질문을 모두 골라 줘.</p>'}
     ${button('back', '뒤로', 'go', state.finished ? 'finished' : 'retry')}`,
 
   reason: () => {
@@ -731,10 +755,14 @@ const screens = {
 };
 
 // ---------- 5. 누르면 하는 일 ----------
+const askCondition = () => state.condition === null ? 'condition' : 'mark'; // 조건은 한 번만 묻는다
 const actions = {
   go: screen => { state.screen = screen; },
   start: startProblem,
-  finished: v => { state.finished = v === '1'; state.screen = state.finished ? 'mark' : 'retry'; },
+  finished: v => { state.finished = v === '1'; state.screen = state.finished ? askCondition() : 'retry'; },
+  solved: () => { state.screen = askCondition(); },
+  condition: v => { state.condition = Number(v); },
+  direction: v => { const [key, i] = v.split('|'); if (!state.graded) state.marks[key].direction = Number(i); },
   answer: v => { const [key, yes] = v.split('|'); if (!state.graded) state.marks[key].answer = yes === '1'; },
   read: v => { const [key, i] = v.split('|'); if (!state.graded) state.marks[key].read = Number(i); },
   grade: () => { if (allMarked()) { state.graded = true; state.screen = 'reason'; } }, // 채점하면 답을 바꿀 수 없다
